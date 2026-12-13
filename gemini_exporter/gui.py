@@ -367,11 +367,13 @@ class MainWindow(QMainWindow):
         w, lay = self._page()
         lay.addWidget(_label("Gemini Archive", "title"))
         lay.addWidget(_label("Browse every conversation in your Google Takeout archive and export any of them as TXT, HTML, PDF or JSON.", "subtitle"))
-        lay.addWidget(_label("Important: Gemini Apps must be exported in JSON format. An HTML export will not work with this application.", "warning"))
+        lay.addWidget(_label('Important: Under My Activity, Activity records must be set to JSON (not HTML), and only "Gemini Apps" should be selected.', "warning"))
         steps = [
-            "Open Google Takeout.", "Click <b>Deselect all</b>.", "Find <b>Gemini Apps</b> in the product list.",
-            "Select <b>ONLY</b> Gemini Apps.", "Open the available format options for Gemini Apps.",
-            "Make sure the export format is <b>JSON</b>, NOT HTML.", "Continue to the next step.", "Create the export.",
+            "Open Google Takeout.", "Click <b>Deselect all</b>.",
+            "Scroll down to <b>My Activity</b> and check its box (do NOT select the separate \"Gemini\" product, which only exports Gem configurations).",
+            "Under <b>My Activity</b>, click <b>Multiple formats</b> and change <b>Activity records</b> from HTML to <b>JSON</b>, then click <b>OK</b>.",
+            "Click <b>All activity data included</b>, click <b>Deselect all</b>, select <b>ONLY Gemini Apps</b>, and click <b>OK</b>.",
+            "Click <b>Next step</b>.", "Click <b>Create export</b>.",
             "Wait until Google notifies you that the export is ready.", "Download the generated ZIP archive(s).",
         ]
         body = "<ol style='margin-left:-20px'>" + "".join(f"<li style='margin-bottom:5px'>{s}</li>" for s in steps) + "</ol>"
