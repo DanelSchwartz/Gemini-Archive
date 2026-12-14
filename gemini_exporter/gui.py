@@ -460,7 +460,7 @@ class MainWindow(QMainWindow):
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         lay.addWidget(self.bar)
-        lay.addWidget(_label("The activity file is read once as a stream, so this window stays responsive and memory use stays low. Conversation contents are loaded only when you open them.", "note"))
+        lay.addWidget(_label("Archive checksums are verified and the activity file is streamed in a single pass, keeping memory use low. Conversation contents are loaded only when you open them.", "note"))
         self.cancel_btn = self._btn("Cancel", self._cancel_index)
         lay.addLayout(self._row(self.cancel_btn))
         lay.addStretch(2)

@@ -1,8 +1,8 @@
 """Archive indexer: discover every conversation in Takeout ZIPs without loading the JSON.
 
-Pass 1 (build_index) streams each My Activity.json once and keeps only a tiny
-summary per record. Pass 2 (load_conversation) streams again and fully parses
-only the records owned by one conversation.
+Pass 1 (build_index) verifies archive checksums and streams each My Activity.json
+once, keeping only a tiny summary per record. Pass 2 (load_conversation) streams
+again and fully parses only the records owned by one conversation.
 
 Grouping rule (derived from the real archive, see tests):
 * A record with exactly one conversation URL belongs to that conversation.
@@ -12,7 +12,7 @@ Grouping rule (derived from the real archive, see tests):
   owns it. The other URLs are kept as `also_ids`; conversations are never merged.
 * Records with no conversation URL (Created canvas, Cleared feedback...) are
   counted as unassigned and not shown as conversations.
-* Identical (time, action, title) rows across ZIPs are counted once.
+* Identical (time, action, title, payload) rows across ZIPs are counted once.
 """
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ class ArchiveIndex:
 
 def _short(text: str, n: int = 90) -> str:
     t = " ".join((text or "").split())
-    return t if len(t) <= n else t[: n - 1] + "…"
+    return t if len(t) <= n else t[: n - 1] + "\u2026"
 
 
 def _activity_jobs(zip_paths) -> list:
@@ -233,9 +233,21 @@ def _fingerprint(paths) -> list:
     return out
 
 
-def _hash_files(paths, is_cancelled=None) -> list:
-    out = []
+def _hash_files(paths, is_cancelled=None, progress: ProgressCb | None = None,
+                start_frac: float = 0.0, end_frac: float = 1.0) -> list:
+    sized = []
     for p in paths:
+        try:
+            sized.append((p, os.path.getsize(p)))
+        except OSError as exc:
+            raise TakeoutError(f"Could not read {os.path.basename(p)}: {exc}")
+    total = sum(sz for _, sz in sized) or 1
+    done = 0
+    last = [start_frac]
+    span = end_frac - start_frac
+    out = []
+    for p, _sz in sized:
+        base = os.path.basename(p)
         h = hashlib.sha256()
         try:
             with open(p, "rb") as fh:
@@ -243,8 +255,14 @@ def _hash_files(paths, is_cancelled=None) -> list:
                     if is_cancelled and is_cancelled():
                         raise Cancelled()
                     h.update(chunk)
+                    done += len(chunk)
+                    if progress and span > 0:
+                        frac = min(start_frac + span * (done / total), end_frac)
+                        if frac - last[0] >= 0.005 or frac >= end_frac:
+                            last[0] = frac
+                            progress(frac, f"Verifying {base}...")
         except OSError as exc:
-            raise TakeoutError(f"Could not read {os.path.basename(p)}: {exc}")
+            raise TakeoutError(f"Could not read {base}: {exc}")
         out.append(h.hexdigest())
     return out
 
@@ -254,10 +272,11 @@ def build_index(zip_paths: Iterable, progress: ProgressCb | None = None,
     paths = list(zip_paths)                      # read any iterable exactly once; order defines the record keys
     jobs = _activity_jobs(paths)
     idx = ArchiveIndex(zip_paths=paths, fingerprints=_fingerprint(paths))
-    idx.sha256 = _hash_files(paths, is_cancelled)
+    idx.sha256 = _hash_files(paths, is_cancelled, progress, 0.0, 0.25)
+    stream_prog = (lambda f, m: progress(0.25 + 0.75 * f, m)) if progress else None
     lites: list = []
     seen: set = set()
-    for zi, ordn, rec in _stream(jobs, progress, is_cancelled, "Indexing"):
+    for zi, ordn, rec in _stream(jobs, stream_prog, is_cancelled, "Indexing"):
         idx.scanned_records += 1
         if not isinstance(rec, dict):
             idx.skipped_malformed += 1
