@@ -293,8 +293,20 @@ class MainWindow(QMainWindow):
             self.theme = "light"
         docs = os.path.join(os.path.expanduser("~"), "Documents")
         self._last_dir = docs if os.path.isdir(docs) else os.path.expanduser("~")
+        central = QWidget()
+        root_lay = QVBoxLayout(central)
+        root_lay.setContentsMargins(0, 0, 0, 0)
+        root_lay.setSpacing(0)
+        topbar = QHBoxLayout()
+        topbar.setContentsMargins(40, 14, 40, 0)
+        topbar.addStretch(1)
+        self.theme_btn = self._btn("", self.toggle_theme)
+        self.theme_btn.setToolTip("Switch between the Light and Dark theme")
+        topbar.addWidget(self.theme_btn)
+        root_lay.addLayout(topbar)
         self.stack = QStackedWidget()
-        self.setCentralWidget(self.stack)
+        root_lay.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
         for build in (self._build_help, self._build_import, self._build_progress, self._build_browser):
             self.stack.addWidget(build())
         self.set_theme(self.theme, save=False)
@@ -303,7 +315,7 @@ class MainWindow(QMainWindow):
     def _page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(40, 32, 40, 28)
+        lay.setContentsMargins(40, 12, 40, 28)
         lay.setSpacing(12)
         return w, lay
 
@@ -355,6 +367,7 @@ class MainWindow(QMainWindow):
         apply_theme(QApplication.instance(), theme)
         if hasattr(self, "theme_btn"):
             self.theme_btn.setText("Light mode" if theme == "dark" else "Dark mode")
+        if hasattr(self, "chat_page"):
             self.chat_page.setBackgroundColor(QColor(THEME_COLORS[theme]["bg"]))
             self.chat_page.runJavaScript(f"document.documentElement.setAttribute('data-theme','{theme}')")
             if self.result is not None and self.current_id == self.result.ref.conversation_id:
@@ -551,12 +564,7 @@ class MainWindow(QMainWindow):
         rl.setContentsMargins(8, 0, 0, 0)
         rl.setSpacing(8)
         self.summary = _label("Select a conversation on the left.", "convhead", rich=True)
-        self.theme_btn = self._btn("", self.toggle_theme)
-        self.theme_btn.setToolTip("Switch between the Light and Dark theme")
-        top = QHBoxLayout()
-        top.addWidget(self.summary, 1)
-        top.addWidget(self.theme_btn, 0, Qt.AlignmentFlag.AlignTop)
-        rl.addLayout(top)
+        rl.addWidget(self.summary)
         self.load_bar = QProgressBar()
         self.load_bar.setRange(0, 1000)
         self.load_bar.setFixedHeight(10)

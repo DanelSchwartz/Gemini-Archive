@@ -249,3 +249,21 @@ def test_failed_load_shows_error_and_blocks_export(app, tmp_path, monkeypatch):
     w.select_conversation(CID)
     assert wait_until(app, lambda: "Could not load" in w.summary.text() and w._lthread is None)
     assert not w.txt_btn.isEnabled() and not w.html_btn.isEnabled() and w.result is None
+
+def test_theme_toggle_available_on_initial_screen(app):
+    s = gui._settings()
+    prev_saved = s.value("theme", None)
+    w = gui.MainWindow()
+    try:
+        w.show()
+        app.processEvents()
+        assert w.stack.currentIndex() == gui.PAGE_HELP
+        assert w.theme_btn.isVisible()
+        initial = w.theme
+        w.theme_btn.click()
+        assert w.theme != initial
+    finally:
+        if prev_saved is None:
+            s.remove("theme")
+        else:
+            s.setValue("theme", prev_saved)
