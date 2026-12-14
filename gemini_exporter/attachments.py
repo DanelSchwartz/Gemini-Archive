@@ -46,18 +46,32 @@ def build_index(zip_paths) -> dict[str, list[Location]]:
 class Resolution:
     available: dict[str, Location] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)
+    ambiguous: list[str] = field(default_factory=list)   # same name, different content
+
+
+def _distinct_contents(hits: list[Location]) -> bool:
+    if len({h.size for h in hits}) > 1:
+        return True
+    try:
+        return len({_sha256_member(h) for h in hits}) > 1
+    except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
+        return True
 
 
 def resolve(filenames, zip_paths, index=None) -> Resolution:
     index = index if index is not None else build_index(zip_paths)
-    folded = {k.casefold(): v for k, v in index.items()}
+    folded: dict[str, list[Location]] = {}
+    for k, v in index.items():
+        folded.setdefault(k.casefold(), []).extend(v)
     res = Resolution()
     for name in dict.fromkeys(filenames):  # unique, keep order
         hits = index.get(name) or folded.get(name.casefold())
-        if hits:
-            res.available[name] = hits[0]
-        else:
+        if not hits:
             res.missing.append(name)
+        elif len(hits) > 1 and _distinct_contents(hits):
+            res.ambiguous.append(name)      # never guess which file the record meant
+        else:
+            res.available[name] = hits[0]
     return res
 
 
@@ -116,11 +130,12 @@ class CopyResult:
     links: dict[str, str] = field(default_factory=dict)   # original name -> relative link (forward slashes)
     missing: list[str] = field(default_factory=list)       # not in any ZIP
     failed: list[str] = field(default_factory=list)        # found but copy/size check failed
+    ambiguous: list[str] = field(default_factory=list)
 
 
 def copy_attachments(res: Resolution, dest_dir: str, folder: str = "attachments") -> CopyResult:
     """Stream each available attachment into dest_dir/folder. Only verified copies get a link."""
-    out = CopyResult(missing=list(res.missing))
+    out = CopyResult(missing=list(res.missing), ambiguous=list(res.ambiguous))
     target = os.path.join(dest_dir, folder)
     used: set[str] = set()
     used_before: set[str] = set()

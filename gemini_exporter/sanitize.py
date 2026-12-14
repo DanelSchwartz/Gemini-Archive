@@ -29,7 +29,7 @@ DROP_CONTENT = {"script", "style", "iframe", "object", "embed", "template", "nos
 URL_SCHEMES = {"http", "https", "mailto"}
 
 # Blocks holding nothing but whitespace, zero-width/bidi marks, <br> and stray dots/bullets are noise.
-_JUNK = r"(?:\s|&nbsp;|&#160;|&#xa0;|&ZeroWidthSpace;|[.\u2026\u00b7\u2022\u200b-\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069\u00a0]|<br\s*/?>)*"
+_JUNK = r"(?:\s|&nbsp;|&#160;|&#xa0;|&ZeroWidthSpace;|[.\u2026\u00b7\u2022\u200b-\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]|<br\s*/?>)*"
 _EMPTY_BLOCK = re.compile(r"<(p|li|h[1-6]|blockquote|ul|ol)(?:\s[^>]*)?>" + _JUNK + r"</\1\s*>", re.I)
 
 
@@ -39,6 +39,13 @@ def strip_empty_blocks(html: str) -> str:
     while prev != html:
         prev, html = html, _EMPTY_BLOCK.sub("", html)
     return html
+
+
+def _keep_attr(tag: str, attr: str, value: str) -> str | None:
+    """Drop relative and protocol-relative hrefs: only absolute http(s)/mailto links survive."""
+    if tag == "a" and attr == "href" and not value.lower().startswith(("http://", "https://", "mailto:")):
+        return None
+    return value
 
 
 def sanitize_html(html: str | None) -> str:
@@ -54,6 +61,7 @@ def sanitize_html(html: str | None) -> str:
         url_schemes=URL_SCHEMES,
         link_rel="noopener noreferrer nofollow",
         strip_comments=True,
+        attribute_filter=_keep_attr,
         set_tag_attribute_values={t: {"dir": "auto"} for t in AUTO_DIR_TAGS},
     )
     return strip_empty_blocks(cleaned)

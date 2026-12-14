@@ -665,6 +665,7 @@ class MainWindow(QMainWindow):
         self.load_bar.setValue(0)
         self.load_bar.show()
         idx = self.index
+        self._lidx = idx                   # which archive this load belongs to
         self._lthread, self._lworker = self._spawn(
             lambda prog, canc: load_conversation(idx, cid, prog, canc),
             self._on_load_progress, self._on_load_done, self._on_load_failed, "Loading was cancelled.")
@@ -682,6 +683,9 @@ class MainWindow(QMainWindow):
         failed_id = self._loading_id
         self._end_load()
         self.status.setText("")
+        if self._lidx is not self.index:     # failure from a previous archive
+            self._show_wanted()
+            return
         self.result = None
         self.current_id = None
         self._set_export_enabled(False)
@@ -692,6 +696,9 @@ class MainWindow(QMainWindow):
 
     def _on_load_done(self, result) -> None:
         self._end_load()
+        if self._lidx is not self.index:     # result from a previous archive: discard
+            self._show_wanted()
+            return
         cid = result.ref.conversation_id
         self._cache[cid] = result
         while len(self._cache) > CACHE_SIZE:
@@ -846,7 +853,7 @@ class MainWindow(QMainWindow):
                 write_pdf(self.result, path, self.zip_paths)
             elif self.result.attachment_count:
                 rep = write_html_bundle(self.result, path, self.zip_paths)   # resolves attachments across ALL imported ZIPs
-                note = f"\nAttachments linked: {rep['linked']}, not in archive: {len(rep['missing'])}, failed: {len(rep['failed'])}."
+                note = f"\nAttachments linked: {rep['linked']}, not in archive: {len(rep['missing'])}, failed: {len(rep['failed'])}, ambiguous: {len(rep['ambiguous'])}."
             else:
                 write_html(self.result, path)
             if not os.path.isfile(path) or os.path.getsize(path) == 0:

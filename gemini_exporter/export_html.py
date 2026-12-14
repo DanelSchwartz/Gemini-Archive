@@ -96,7 +96,7 @@ def _att_chip(a, links: dict | None, mode: str = "export") -> str:
     if links is None:  # no attachment information supplied: plain label, as before
         return f"<span class='att'>&#128206; {name}</span>"
     if not rel:
-        return f"<span class='att missing' title='This file is not available in the archive'>&#128206; {name} <em>(not in archive)</em></span>"
+        return f"<span class='att missing' title='Missing from the archive, ambiguous, or not copied'>&#128206; {name} <em>(not in archive or ambiguous)</em></span>"
     if rel.startswith("data:"):   # PDF mode: image embedded as a data: URI, no clickable link
         return f"<span class='attimg'><img class='thumb' src='{_esc(rel)}' alt='{name}'><span class='att'>&#128206; {name}</span></span>"
     if mode == "pdf":
@@ -192,7 +192,7 @@ def write_html_bundle(result: ExtractionResult, path: str, zip_paths) -> dict:
     res = _att.resolve(names, list(zip_paths))
     copied = _att.copy_attachments(res, os.path.dirname(os.path.abspath(path)))
     write_html(result, path, links=copied.links)
-    return {"html": path, "linked": len(copied.links), "missing": copied.missing, "failed": copied.failed}
+    return {"html": path, "linked": len(copied.links), "missing": copied.missing, "ambiguous": copied.ambiguous, "failed": copied.failed}
 
 
 # The CSP allows only this exact inline CSS/JS (by SHA-256 hash), not 'unsafe-inline'.

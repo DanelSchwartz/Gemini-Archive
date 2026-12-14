@@ -17,6 +17,8 @@ Grouping rule (derived from the real archive, see tests):
 from __future__ import annotations
 
 import bisect
+import hashlib
+import json
 import os
 import zipfile
 from dataclasses import dataclass, field
@@ -79,6 +81,7 @@ class ArchiveIndex:
     unassigned_keys: list = field(default_factory=list)   # (zip index, ordinal) of records with no conversation URL
     uncertain: list = field(default_factory=list)          # audit trail: ownership assigned without a unique candidate
     warnings: list = field(default_factory=list)
+    sha256: list = field(default_factory=list)            # SHA-256 of every ZIP at index time
 
     def listing(self) -> list:
         """Conversations, most recent activity first."""
@@ -205,6 +208,7 @@ def owner_is_certain(ids: tuple, singles: dict) -> bool:
 def audit_report(idx: "ArchiveIndex") -> dict:
     """Everything needed to audit grouping decisions and unassigned records."""
     return {
+        "archives": [{"file": os.path.basename(p), "sha256": h} for p, h in zip(idx.zip_paths, idx.sha256)],
         "scanned_records": idx.scanned_records,
         "conversations": len(idx.conversations),
         "assigned_records": sum(c.record_count for c in idx.conversations.values()),
@@ -229,11 +233,28 @@ def _fingerprint(paths) -> list:
     return out
 
 
+def _hash_files(paths, is_cancelled=None) -> list:
+    out = []
+    for p in paths:
+        h = hashlib.sha256()
+        try:
+            with open(p, "rb") as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                    if is_cancelled and is_cancelled():
+                        raise Cancelled()
+                    h.update(chunk)
+        except OSError as exc:
+            raise TakeoutError(f"Could not read {os.path.basename(p)}: {exc}")
+        out.append(h.hexdigest())
+    return out
+
+
 def build_index(zip_paths: Iterable, progress: ProgressCb | None = None,
                 is_cancelled: Callable[[], bool] | None = None) -> ArchiveIndex:
     paths = list(zip_paths)                      # read any iterable exactly once; order defines the record keys
     jobs = _activity_jobs(paths)
     idx = ArchiveIndex(zip_paths=paths, fingerprints=_fingerprint(paths))
+    idx.sha256 = _hash_files(paths, is_cancelled)
     lites: list = []
     seen: set = set()
     for zi, ordn, rec in _stream(jobs, progress, is_cancelled, "Indexing"):
@@ -244,7 +265,9 @@ def build_index(zip_paths: Iterable, progress: ProgressCb | None = None,
         title = rec.get("title") if isinstance(rec.get("title"), str) else ""
         time = rec.get("time") if isinstance(rec.get("time"), str) else ""
         ids = tuple(_rec_ids(rec))
-        key = (time, title, ids)                 # same moment + same text + same URLs = the same activity row
+        body = json.dumps([rec.get(k) for k in ("safeHtmlItem", "attachedFiles", "subtitles", "imageFile")],
+                          sort_keys=True, default=str)
+        key = (time, title, ids, hashlib.sha256(body.encode("utf-8", "surrogatepass")).digest())
         if key in seen:
             idx.duplicates_removed += 1
             continue
@@ -325,7 +348,8 @@ def build_index(zip_paths: Iterable, progress: ProgressCb | None = None,
 
 def load_conversation(idx: ArchiveIndex, conversation_id: str,
                       progress: ProgressCb | None = None,
-                      is_cancelled: Callable[[], bool] | None = None) -> ExtractionResult:
+                      is_cancelled: Callable[[], bool] | None = None,
+                      strict: bool = False) -> ExtractionResult:
     """Fully parse one conversation (second streaming pass; only its records are kept)."""
     summ = idx.conversations.get(conversation_id)
     if summ is None:
@@ -333,6 +357,8 @@ def load_conversation(idx: ArchiveIndex, conversation_id: str,
     if idx.fingerprints and _fingerprint(idx.zip_paths) != idx.fingerprints:
         raise TakeoutError("One of the Takeout ZIP files changed or was replaced after indexing. "
                            "Use \"Change files\" and open the archive again.")
+    if strict and _hash_files(idx.zip_paths, is_cancelled) != idx.sha256:
+        raise TakeoutError("SHA-256 mismatch: a Takeout ZIP changed after indexing.")
     wanted = set(summ.keys)
     jobs = _activity_jobs(idx.zip_paths)
     result = ExtractionResult(ref=ConversationRef(conversation_id, summ.url), title=summ.title)

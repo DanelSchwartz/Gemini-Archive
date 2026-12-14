@@ -2,7 +2,7 @@
 PySide6>=6.6
 PySide6-Addons>=6.6      # provides QtWebEngine, used for the chat viewer and PDF export
 ijson>=3.2
-nh3>=0.2.14
+nh3>=0.2.17
 
 # Development
 pytest>=8.0
