@@ -38,7 +38,7 @@ Load one or more Takeout `.zip` archives directly—no manual extraction require
 
 ### Setup
 ```bash
-git clone [https://github.com/DanelSchwartz/Gemini-Archive.git](https://github.com/DanelSchwartz/Gemini-Archive.git)
+git clone https://github.com/DanelSchwartz/Gemini-Archive.git
 cd Gemini-Archive
 pip install -r requirements.txt
 ```
