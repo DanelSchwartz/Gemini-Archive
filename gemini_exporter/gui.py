@@ -690,7 +690,7 @@ class MainWindow(QMainWindow):
         self.current_id = None
         self._set_export_enabled(False)
         self._clear_viewer()
-        self.summary.setText(f"<span style='color:{THEME_COLORS[self.theme]["err"]}'><b>Could not load this conversation:</b> {_h.escape(msg)}</span>")
+        self.summary.setText(f"<span style='color:{THEME_COLORS[self.theme]['err']}'><b>Could not load this conversation:</b> {_h.escape(msg)}</span>")
         if self._want and self._want != failed_id:   # the user already picked another conversation: load it now
             self._show_wanted()
 
@@ -742,7 +742,7 @@ class MainWindow(QMainWindow):
             self.export_msg.setText("")
         except Exception as exc:   # never leave the UI stuck on "Loading ... records..."
             self.status.setText("")
-            err = THEME_COLORS[self.theme]["err"]
+            err = THEME_COLORS[self.theme]['err']
             self.summary.setText(f"<span style='color:{err}'><b>Could not display this conversation:</b> "
                                  f"{_h.escape(str(exc) or type(exc).__name__)}</span><br>"
                                  "You can still export it with the buttons below.")
@@ -763,7 +763,7 @@ class MainWindow(QMainWindow):
         cid = self.current_id
         self.status.setText("")
         self.load_bar.hide()
-        err = THEME_COLORS[self.theme]["err"]
+        err = THEME_COLORS[self.theme]['err']
         self.summary.setText(f"<span style='color:{err}'><b>The conversation view stopped working</b> "
                              f"(renderer terminated: {_h.escape(str(status))}, code {code}).</span><br>"
                              "This conversation is too large to display. You can still export it with the buttons below.")
